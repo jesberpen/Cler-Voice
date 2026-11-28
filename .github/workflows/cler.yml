@@ -11,15 +11,18 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    container:
-      image: espressif/idf:release-v6.1
     steps:
       - uses: actions/checkout@v7
+      - name: Free space on the disposable runner
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android
       - name: Build Cler for the Waveshare AMOLED 2.16
         shell: bash
         run: |
-          source "$IDF_PATH/export.sh"
-          python scripts/build.py waveshare/esp32-s3-touch-amoled-2.16 --name cler-voice-esp32-s3-touch-amoled-2.16
+          docker run --rm -v "$GITHUB_WORKSPACE:/project" -w /project \
+            espressif/idf:release-v6.1 bash -c '
+              git config --global --add safe.directory /project
+              python scripts/build.py waveshare/esp32-s3-touch-amoled-2.16 --name cler-voice-esp32-s3-touch-amoled-2.16
+            '
       - name: Collect partition-specific flash files
         run: |
           python - <<'PY'
