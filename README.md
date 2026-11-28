@@ -1,3 +1,7 @@
+# Cler Voice
+
+[Build and use Cler on the Waveshare AMOLED 2.16](docs/cler.md).
+
 # An MCP-based Chatbot
 
 (English | [中文](README_zh.md) | [日本語](README_ja.md))

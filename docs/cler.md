@@ -24,7 +24,7 @@ If you downloaded the **cler-voice-esp32s3** Actions artifact, run this from the
 esptool --chip esp32s3 --port /dev/cu.usbmodem1101 write-flash @flash_args
 ```
 
-A merged image or an erase-flash operation exposes the saved state to erasure. This variant updates over USB so server firmware updates cannot replace Cler.
+A merged image or an erase-flash operation exposes the saved state to erasure. Deploy Cler firmware over USB. Automatic server firmware upgrades are disabled for this variant.
 
 ## Use
 

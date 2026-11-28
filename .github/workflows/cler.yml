@@ -30,6 +30,11 @@ jobs:
           build = Path("build")
           output = Path("cler-flash")
           args = json.loads((build / "flasher_args.json").read_text())
+          for address, path in args["flash_files"].items():
+              start = int(address, 0)
+              end = start + (build / path).stat().st_size
+              if start < 0xe000 and end > 0x9000:
+                  raise ValueError(f"{path} would overwrite Cler's NVS region")
           for path in ["flash_args", *args["flash_files"].values()]:
               destination = output / path
               destination.parent.mkdir(parents=True, exist_ok=True)
