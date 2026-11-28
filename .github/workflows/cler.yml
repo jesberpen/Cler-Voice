@@ -1,0 +1,42 @@
+name: Cler firmware
+
+on:
+  push:
+    branches: [cler]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: espressif/idf:release-v6.1
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build Cler for the Waveshare AMOLED 2.16
+        shell: bash
+        run: |
+          source "$IDF_PATH/export.sh"
+          python scripts/build.py waveshare/esp32-s3-touch-amoled-2.16 --name cler-voice-esp32-s3-touch-amoled-2.16
+      - name: Collect partition-specific flash files
+        run: |
+          python - <<'PY'
+          import json
+          import shutil
+          from pathlib import Path
+
+          build = Path("build")
+          output = Path("cler-flash")
+          args = json.loads((build / "flasher_args.json").read_text())
+          for path in ["flash_args", *args["flash_files"].values()]:
+              destination = output / path
+              destination.parent.mkdir(parents=True, exist_ok=True)
+              shutil.copyfile(build / path, destination)
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cler-voice-esp32s3
+          path: cler-flash
+          if-no-files-found: error

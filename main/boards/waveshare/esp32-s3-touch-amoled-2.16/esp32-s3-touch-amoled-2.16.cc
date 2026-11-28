@@ -18,6 +18,7 @@
 #include <driver/spi_master.h>
 #include "esp_io_expander_tca9554.h"
 #include "settings.h"
+#include "cler.h"
 
 #include <esp_lcd_touch_cst9217.h>
 #include <esp_lvgl_port.h>
@@ -27,6 +28,8 @@
 
 class Pmic : public Axp2101 {
 public:
+    bool UsbPowered() { return (ReadReg(0x00) & 0x20) != 0; }
+
     Pmic(i2c_master_bus_handle_t i2c_bus, uint8_t addr) : Axp2101(i2c_bus, addr) {
         WriteReg(0x22, 0b110); // PWRON > OFFLEVEL as POWEROFF Source enable
         WriteReg(0x27, 0x10);  // hold 4s to power off
@@ -112,7 +115,12 @@ public:
         // to ensure lvgl objects are created before accessing them
     }
 
+    void AttachCler(Cler* cler) { cler_ = cler; }
+
     virtual void SetupUI() override {
+        if (setup_ui_called_) {
+            return;
+        }
         // Call parent SetupUI() first to create all lvgl objects
         SpiLcdDisplay::SetupUI();
 
@@ -136,7 +144,13 @@ public:
         lv_obj_align(status_label_, LV_ALIGN_CENTER, kLabelOffset, 0);
         lv_obj_align(notification_label_, LV_ALIGN_CENTER, kLabelOffset, 0);
         lv_display_add_event_cb(display_, rounder_event_cb, LV_EVENT_INVALIDATE_AREA, NULL);
+        if (cler_) {
+            cler_->Setup(lv_screen_active());
+        }
     }
+
+private:
+    Cler* cler_ = nullptr;
 };
 
 class CustomBacklight : public Backlight {
@@ -165,19 +179,38 @@ private:
     Button boot_button_;
     CustomLcdDisplay* display_;
     CustomBacklight* backlight_;
+    esp_lcd_panel_handle_t panel_ = nullptr;
+    std::unique_ptr<Cler> cler_;
+
+    void ShutdownCler() {
+        if (!pmic_->UsbPowered()) {
+            pmic_->PowerOff();
+            vTaskDelay(pdMS_TO_TICKS(400));
+        }
+        if (esp_sleep_enable_ext0_wakeup(GPIO_NUM_18, 0) != ESP_OK) {
+            return;
+        }
+        rtc_gpio_pullup_en(GPIO_NUM_18);
+        rtc_gpio_pulldown_dis(GPIO_NUM_18);
+        {
+            DisplayLockGuard lock(display_);
+            if (lock) {
+                esp_lcd_panel_disp_on_off(panel_, false);
+            }
+        }
+        esp_deep_sleep_start();
+    }
     esp_io_expander_handle_t io_expander = NULL;
     PowerSaveTimer* power_save_timer_;
 
     void InitializePowerSaveTimer() {
-        power_save_timer_ = new PowerSaveTimer(-1, 60, 300);
+        power_save_timer_ = new PowerSaveTimer(-1, 60, -1);
         power_save_timer_->OnEnterSleepMode([this]() {
             GetDisplay()->SetPowerSaveMode(true);
             GetBacklight()->SetBrightness(20); });
         power_save_timer_->OnExitSleepMode([this]() {
             GetDisplay()->SetPowerSaveMode(false);
             GetBacklight()->RestoreBrightness(); });
-        power_save_timer_->OnShutdownRequest([this](){ 
-            pmic_->PowerOff(); });
         power_save_timer_->SetEnabled(true);
     }
 
@@ -279,6 +312,7 @@ private:
         esp_lcd_panel_disp_on_off(panel, true);
         display_ = new CustomLcdDisplay(panel_io, panel,
                                         DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_OFFSET_X, DISPLAY_OFFSET_Y, DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY);
+        panel_ = panel;
         backlight_ = new CustomBacklight(panel_io);
         backlight_->RestoreBrightness();
     }
@@ -339,6 +373,9 @@ public:
         InitializeTouch();
         InitializeButtons();
         InitializeTools();
+        cler_ = std::make_unique<Cler>(*display_, i2c_bus_, [this]() { ShutdownCler(); });
+        display_->AttachCler(cler_.get());
+        cler_->RegisterTools();
     }
 
     virtual AudioCodec* GetAudioCodec() override {

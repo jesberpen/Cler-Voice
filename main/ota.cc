@@ -307,6 +307,10 @@ NetworkResult<> Ota::CheckVersion() {
         ESP_LOGW(TAG, "No firmware section found!");
     }
 
+#if CONFIG_BOARD_TYPE_WAVESHARE_ESP32_S3_TOUCH_AMOLED_2_16
+    // Server time and provisioning still work. Cler firmware is deployed by USB.
+    has_new_version_ = false;
+#endif
     cJSON_Delete(root);
     return {};
 }
