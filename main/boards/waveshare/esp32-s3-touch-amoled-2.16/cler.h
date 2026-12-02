@@ -519,7 +519,7 @@ private:
             sleeping_ = true;
             Message("Sleeping. Wake with PWR or side key");
             Refresh();
-            // Give LVGL time to display the message before powering down on the app task.
+            // Let the recorded meow finish and show the message before powering down.
             auto* timer = lv_timer_create([](lv_timer_t* timer) {
                 auto* pet = static_cast<Cler*>(lv_timer_get_user_data(timer));
                 Application::GetInstance().Schedule([pet]() {
@@ -535,7 +535,7 @@ private:
                         pet->Refresh();
                     }
                 });
-            }, 500, this);
+            }, 700, this);
             lv_timer_set_repeat_count(timer, 1);
         }
     }

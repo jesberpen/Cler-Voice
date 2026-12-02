@@ -35,14 +35,14 @@ class ClerSoundTest(unittest.TestCase):
                     OggDemuxer parser;
                     int packets = 0, duration = 0;
                     parser.OnPacket([&](const uint8_t*, int rate, int ms, size_t size) {
-                        assert(rate == 16000 && ms == 20 && size > 0);
+                        assert(rate == 16000 && ms == 60 && size > 0);
                         ++packets;
                         duration += ms;
                     });
                     assert(parser.Process(data.data(), data.size()) == data.size());
                     assert(parser.Finish() && !parser.HasError());
                     // Fits within the decode queue even before playback starts.
-                    assert(packets <= 20 && duration >= 250 && duration <= 400);
+                    assert(packets <= 20 && duration >= 400 && duration <= 600);
                 }
             ''')
             source = ROOT / "main/audio/demuxer"
