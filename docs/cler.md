@@ -34,3 +34,19 @@ A merged image or an erase-flash operation exposes the saved state to erasure. D
 4. For offline care, open Cler directly from the conversation screen. On USB, press the GPIO18 side button to wake from sleep. On battery, use **PWR** after shutdown.
 
 The voice connection sends audio to the configured service. Menu controls, games, clock, and save storage run on the board.
+
+Cler's screens show a battery icon and percentage at the top right. A lightning
+bolt means charging; the fill turns red at 20% or less. Readings refresh once a
+second. The conversation screen keeps its existing battery indicator.
+
+**Fed** shows fullness: 100% immediately after a meal, falling toward 0% as Cler
+gets hungry. Its bar follows the same direction. Meal timing, treats and saved
+care data are unchanged. Voice status includes `fed_percent` alongside the
+existing `hunger_percent`.
+
+A short synthesized meow plays once at startup (including waking from deep sleep)
+and on each enabled touchscreen button click. Playback uses the speaker's current
+volume. The original, locally generated clip is embedded only in this board's
+firmware. To regenerate it, install libopus and run
+`python3 main/boards/waveshare/esp32-s3-touch-amoled-2.16/generate_meow.py`;
+set `OPUS_LIBRARY` to the shared library path if it is not found automatically.

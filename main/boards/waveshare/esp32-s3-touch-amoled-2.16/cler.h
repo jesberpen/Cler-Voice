@@ -1,6 +1,7 @@
 #pragma once
 
 #include "application.h"
+#include "board.h"
 #include "cler_care.h"
 #include "cler_sprites.h"
 #include "display.h"
@@ -12,6 +13,7 @@
 #include <functional>
 #include <initializer_list>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <driver/i2c_master.h>
 #include <driver/rtc_io.h>
@@ -66,8 +68,11 @@ public:
         Button(home_, "Sleep", 54, 391, 94, [](Cler& pet) { pet.Sleep(); });
         Button(home_, "Talk", 162, 391, 94, [](Cler& pet) { pet.Talk(); });
 
+        SetupBattery();
         UpdateClock();
         Refresh();
+        // Scheduled work runs after Application has initialized the audio service.
+        Meow();
         lv_timer_create([](lv_timer_t* timer) {
             auto& pet = *static_cast<Cler*>(lv_timer_get_user_data(timer));
             pet.Tick();
@@ -77,7 +82,8 @@ public:
     void RegisterTools() {
         auto& mcp = McpServer::GetInstance();
         mcp.AddTool("self.cler.get_status",
-                    "Get Cler the cat's actual hunger, mood, weight, meal and sleep status.",
+                    "Get Cler's fed percentage (100 means full, 0 means very hungry), "
+                    "hunger, mood, weight, meal and sleep status.",
                     PropertyList(), [this](const PropertyList&) -> ToolResult {
             DisplayLockGuard lock(&display_);
             if (!lock) {
@@ -90,6 +96,7 @@ public:
             cJSON_AddBoolToObject(result, "clock_set", NowValid());
             if (NowValid()) {
                 cJSON_AddNumberToObject(result, "hunger_percent", cler::hunger(care_, now_));
+                cJSON_AddNumberToObject(result, "fed_percent", 100 - cler::hunger(care_, now_));
                 cJSON_AddNumberToObject(result, "next_meal_in_minutes", MealWait());
                 cJSON_AddBoolToObject(result, "wants_treat", cler::wantsTreat(care_, now_));
             }
@@ -137,6 +144,8 @@ private:
     lv_obj_t *hunger_bar_ = nullptr, *status_ = nullptr, *feed_ = nullptr;
     lv_obj_t *hours_ = nullptr, *minutes_ = nullptr, *activity_label_ = nullptr;
     lv_obj_t *dot_ = nullptr, *chasing_cat_ = nullptr;
+    lv_obj_t *battery_ = nullptr, *battery_fill_ = nullptr, *battery_text_ = nullptr;
+    lv_obj_t *battery_charge_ = nullptr;
 
     uint32_t now_ = 0, last_clock_read_ = 0, last_sleep_ = 0;
     bool last_sleep_known_ = false, first_home_ = false, sleeping_ = false;
@@ -250,6 +259,82 @@ private:
 
     struct ButtonAction { Cler* pet; Action run; };
 
+    static void Meow() {
+        // Keep audio decoding and queue waits outside the LVGL task/lock.
+        Application::GetInstance().Schedule([]() {
+            extern const char start[] asm("_binary_cler_meow_ogg_start");
+            extern const char end[] asm("_binary_cler_meow_ogg_end");
+            Application::GetInstance().PlaySound(std::string_view(start, end - start));
+        });
+    }
+
+    void SetupBattery() {
+        // The top layer follows the home, clock and game screens. Hide it on the
+        // conversation screen, which already has its own battery indicator.
+        battery_ = lv_obj_create(lv_layer_top());
+        lv_obj_remove_style_all(battery_);
+        lv_obj_remove_flag(battery_, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_remove_flag(battery_, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_size(battery_, 110, 30);
+        lv_obj_align(battery_, LV_ALIGN_TOP_RIGHT, -28, 22);
+        lv_obj_set_style_text_font(battery_, &font_noto_sans_basic_20_4, 0);
+        lv_obj_set_style_text_color(battery_, lv_color_hex(0xF4F5EA), 0);
+        auto* body = lv_obj_create(battery_);
+        lv_obj_remove_style_all(body);
+        lv_obj_set_size(body, 30, 18);
+        lv_obj_set_pos(body, 0, 6);
+        lv_obj_set_style_border_width(body, 2, 0);
+        lv_obj_set_style_border_color(body, lv_color_hex(0xF4F5EA), 0);
+        lv_obj_set_style_radius(body, 3, 0);
+        auto* cap = lv_obj_create(battery_);
+        lv_obj_remove_style_all(cap);
+        lv_obj_set_size(cap, 3, 8);
+        lv_obj_set_pos(cap, 31, 11);
+        lv_obj_set_style_bg_opa(cap, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(cap, lv_color_hex(0xF4F5EA), 0);
+        battery_fill_ = lv_obj_create(battery_);
+        lv_obj_remove_style_all(battery_fill_);
+        lv_obj_set_pos(battery_fill_, 4, 10);
+        lv_obj_set_width(battery_fill_, 0);
+        lv_obj_set_height(battery_fill_, 10);
+        lv_obj_set_style_bg_opa(battery_fill_, LV_OPA_COVER, 0);
+        battery_text_ = lv_label_create(battery_);
+        lv_label_set_text(battery_text_, "--%");
+        lv_obj_align(battery_text_, LV_ALIGN_RIGHT_MID, 0, 0);
+        battery_charge_ = lv_label_create(battery_);
+        lv_label_set_text(battery_charge_, LV_SYMBOL_CHARGE);
+        lv_obj_set_style_text_font(battery_charge_, LV_FONT_DEFAULT, 0);
+        lv_obj_set_style_text_color(battery_charge_, lv_color_hex(0xFFD166), 0);
+        lv_obj_set_pos(battery_charge_, 10, 4);
+        lv_obj_add_flag(battery_charge_, LV_OBJ_FLAG_HIDDEN);
+        lv_obj_add_flag(battery_, LV_OBJ_FLAG_HIDDEN);
+    }
+
+    void UpdateBattery() {
+        const auto* screen = lv_screen_active();
+        if (screen != home_ && screen != activity_) {
+            lv_obj_add_flag(battery_, LV_OBJ_FLAG_HIDDEN);
+            return;
+        }
+        lv_obj_remove_flag(battery_, LV_OBJ_FLAG_HIDDEN);
+        int level = 0;
+        bool charging = false, discharging = false;
+        const bool available = Board::GetInstance().GetBatteryLevel(level, charging, discharging);
+        level = std::clamp(level, 0, 100);
+        if (available) {
+            lv_label_set_text_fmt(battery_text_, "%d%%", level);
+        } else {
+            lv_label_set_text(battery_text_, "--%");
+        }
+        lv_obj_set_width(battery_fill_, available ? (22 * level + 99) / 100 : 0);
+        lv_obj_set_style_bg_color(battery_fill_, lv_color_hex(level <= 20 ? 0xEF6461 : 0x80D8A0), 0);
+        if (available && charging) {
+            lv_obj_remove_flag(battery_charge_, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(battery_charge_, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
+
     lv_obj_t* Button(lv_obj_t* parent, const char* text, int x, int y, int width, Action action) {
         auto* button = lv_button_create(parent);
         lv_obj_set_size(button, width, 55);
@@ -257,6 +342,7 @@ private:
         auto* context = new ButtonAction{this, action};
         lv_obj_add_event_cb(button, [](lv_event_t* event) {
             auto* context = static_cast<ButtonAction*>(lv_event_get_user_data(event));
+            Meow();
             context->run(*context->pet);
         }, LV_EVENT_CLICKED, context);
         lv_obj_add_event_cb(button, [](lv_event_t* event) {
@@ -280,9 +366,9 @@ private:
         } else {
             lv_label_set_text(clock_label_, "--:--");
         }
-        lv_label_set_text_fmt(stats_, "Hunger %d%%   Mood %d%%   Weight %d%%",
-                              hunger, int(care_.mood), int(care_.weight));
-        lv_bar_set_value(hunger_bar_, hunger, LV_ANIM_OFF);
+        lv_label_set_text_fmt(stats_, "Fed %d%%   Mood %d%%   Weight %d%%",
+                              100 - hunger, int(care_.mood), int(care_.weight));
+        lv_bar_set_value(hunger_bar_, 100 - hunger, LV_ANIM_OFF);
         lv_label_set_text(lv_obj_get_child(feed_, 0), treat ? "Treat" : "Feed");
 
         const auto* image = happy_ ? &mochiFed : (hunger >= 60 || care_.mood < 40
@@ -539,10 +625,19 @@ private:
     }
 
     void Tick() {
+        // Visibility follows screen changes immediately; the PMIC is polled only
+        // on the one-second refresh below.
+        const auto* screen = lv_screen_active();
+        if (screen == home_ || screen == activity_) {
+            lv_obj_remove_flag(battery_, LV_OBJ_FLAG_HIDDEN);
+        } else {
+            lv_obj_add_flag(battery_, LV_OBJ_FLAG_HIDDEN);
+        }
         if (lv_tick_elaps(last_clock_read_) >= 1000) {
             last_clock_read_ = lv_tick_get();
             UpdateClock();
             Refresh();
+            UpdateBattery();
         }
         if (!first_home_ && Application::GetInstance().GetDeviceState() == kDeviceStateIdle) {
             ShowHome();
