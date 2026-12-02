@@ -607,8 +607,9 @@ private:
         if (laser) {
             uint8_t acceleration[4];
             if (Read(imu_, 0x35, acceleration, sizeof(acceleration))) {
-                const float x = static_cast<int16_t>(acceleration[0] | (acceleration[1] << 8)) / 8192.0f;
-                const float y = static_cast<int16_t>(acceleration[2] | (acceleration[3] << 8)) / 8192.0f;
+                // In Cler's screen orientation, sensor Y is horizontal and X is vertical.
+                const float x = static_cast<int16_t>(acceleration[2] | (acceleration[3] << 8)) / 8192.0f;
+                const float y = static_cast<int16_t>(acceleration[0] | (acceleration[1] << 8)) / 8192.0f;
                 const float next_x = std::clamp(laser_x_ + (std::abs(x) > 0.08f ? x * 18 : 0), 16.0f, 448.0f);
                 const float next_y = std::clamp(laser_y_ + (std::abs(y) > 0.08f ? y * 18 : 0), 105.0f, 370.0f);
                 travel_ += std::abs(next_x - laser_x_) + std::abs(next_y - laser_y_);
