@@ -295,15 +295,18 @@ private:
         battery_fill_ = lv_obj_create(battery_);
         lv_obj_remove_style_all(battery_fill_);
         lv_obj_set_pos(battery_fill_, 4, 10);
+        lv_obj_set_width(battery_fill_, 0);
         lv_obj_set_height(battery_fill_, 10);
         lv_obj_set_style_bg_opa(battery_fill_, LV_OPA_COVER, 0);
         battery_text_ = lv_label_create(battery_);
+        lv_label_set_text(battery_text_, "--%");
         lv_obj_align(battery_text_, LV_ALIGN_RIGHT_MID, 0, 0);
         battery_charge_ = lv_label_create(battery_);
         lv_label_set_text(battery_charge_, LV_SYMBOL_CHARGE);
         lv_obj_set_style_text_font(battery_charge_, LV_FONT_DEFAULT, 0);
         lv_obj_set_style_text_color(battery_charge_, lv_color_hex(0xFFD166), 0);
         lv_obj_set_pos(battery_charge_, 10, 4);
+        lv_obj_add_flag(battery_charge_, LV_OBJ_FLAG_HIDDEN);
         lv_obj_add_flag(battery_, LV_OBJ_FLAG_HIDDEN);
     }
 
