@@ -3,6 +3,8 @@ name: Cler firmware
 on:
   push:
     branches: [cler]
+  pull_request:
+    branches: [cler]
   workflow_dispatch:
 
 permissions:
