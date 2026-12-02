@@ -44,9 +44,12 @@ gets hungry. Its bar follows the same direction. Meal timing, treats and saved
 care data are unchanged. Voice status includes `fed_percent` alongside the
 existing `hunger_percent`.
 
-A short synthesized meow plays once at startup (including waking from deep sleep)
+A short recorded cat meow plays once at startup (including waking from deep sleep)
 and on each enabled touchscreen button click. Playback uses the speaker's current
-volume. The original, locally generated clip is embedded only in this board's
-firmware. To regenerate it, install libopus and run
+volume. The clip is embedded only in this board's firmware. Sleep waits briefly
+for the meow to finish before powering down. The recording is **Cat Meow** by
+qubodup, derived from Jofae's **Cat Call (Meow)**, released under CC0. Source and
+conversion details are in the board's `MEOW_LICENSE.md`. To re-encode the included
+PCM recording, install libopus and run
 `python3 main/boards/waveshare/esp32-s3-touch-amoled-2.16/generate_meow.py`;
 set `OPUS_LIBRARY` to the shared library path if it is not found automatically.
